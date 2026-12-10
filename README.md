@@ -1,0 +1,38 @@
+# ApexStructure Next
+
+A new structural-engineering workbench started from the [production-readiness roadmap](docs/production-readiness-roadmap.md). It is a separate codebase from ApexStructure-CAD.
+
+## Current build
+
+This first preview provides:
+
+- A responsive project workspace with Guided and Expert modes.
+- Project metadata and an explicit, unverified design-basis selection.
+- A 2D grid editor with column and beam placement, element selection, section-label editing, and removal.
+- Basic geometry/reference validation and local browser draft persistence.
+- Light and dark themes.
+
+**This is a model-authoring preview.** It does not perform structural analysis, member design, geotechnical design, reinforcement detailing, or construction-document generation. Geometry findings are not engineering checks. Do not use it for design decisions or construction. The local draft is stored only in the current browser and device; it is not cloud backed up.
+
+The analysis, design, and drawing areas remain disabled until the corresponding engineering verification and traceability gates are implemented. A design-basis option records user intent only; it does not indicate code compliance.
+
+## Run locally
+
+Requirements: Node.js 20 or later and npm.
+
+```sh
+npm install
+npm run dev
+```
+
+Open the local address printed by Vite. The project can also be built with `npm run build` and served with `npm run preview`.
+
+## Product direction
+
+The roadmap prioritizes Nigerian project-basis configuration, unit-safe and reproducible calculations, a verified global structural model, traceable member and foundation design, coordinated drawing outputs, guided and expert workflows, project recovery, and release validation. See [docs/production-readiness-roadmap.md](docs/production-readiness-roadmap.md).
+
+## Engineering safety and contribution
+
+Do not add engineering calculations or labels such as “pass”, “safe”, or “code-compliant” without a method specification, applicable standard reference, independent benchmark cases, regression coverage, and review by qualified structural engineers. Each result must preserve its exact inputs, method/profile revision, units, governing cases, warnings, and intermediate values. A failed or stale result must never yield a construction-issue drawing.
+
+Contributions should be focused, with one feature or fix per commit. Include the affected scope, validation evidence, known limits, and whether an engineer reviewed calculation behavior. See GitHub Issues for planned work.
