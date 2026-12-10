@@ -35,6 +35,7 @@ export interface ProjectModel {
 
 export const STORAGE_KEY = "apexstructure-next-draft-v2";
 const LEGACY_STORAGE_KEY = "apexstructure-next-draft-v1";
+export const MAX_STOREYS = 5;
 
 export function createBlankProject(): ProjectModel {
   return {
@@ -62,9 +63,9 @@ export function createBlankProject(): ProjectModel {
 
 export function createTrainingFrame(): ProjectModel {
   const project = createBlankProject();
-  project.name = "Training frame · 3 × 3 bay";
+  project.name = "Training frame · 5 storeys · 3 × 3 bay";
   project.location = "Sample location, Nigeria";
-  project.members = [
+  const floorMembers: StructuralMember[] = [
     ...project.xAxes.flatMap((x) => project.yAxes.map((y) => ({
       id: crypto.randomUUID(), kind: "column" as const, levelId: "ground",
       startX: x.id, startY: y.id, endX: x.id, endY: y.id, section: "225 × 225 mm (sample)",
@@ -78,6 +79,18 @@ export function createTrainingFrame(): ProjectModel {
       startX: x.id, startY: y.id, endX: x.id, endY: project.yAxes[i + 1].id, section: "225 × 450 mm (sample)",
     }))),
   ];
+  project.levels = [
+    { id: "ground", name: "Ground floor", elevation: 0, height: 3.3 },
+    { id: "first", name: "First floor", elevation: 3.3, height: 3.3 },
+    { id: "second", name: "Second floor", elevation: 6.6, height: 3.3 },
+    { id: "third", name: "Third floor", elevation: 9.9, height: 3.3 },
+    { id: "fourth", name: "Fourth floor", elevation: 13.2, height: 3.3 },
+  ];
+  project.members = project.levels.flatMap((level) => floorMembers.map((member) => ({
+    ...member,
+    id: crypto.randomUUID(),
+    levelId: level.id,
+  })));
   return project;
 }
 

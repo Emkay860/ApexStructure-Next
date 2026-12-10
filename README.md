@@ -9,10 +9,11 @@ This first preview provides:
 - A responsive project workspace with Guided and Expert modes.
 - Project metadata and a structured, unverified design-basis record for regulatory, concrete, loading, product, and geotechnical references.
 - A 2D grid editor with column and beam placement, element selection, section-label editing, and removal.
+- Five-storey geometry authoring, with per-storey editing and an option to copy the current layout to the next storey.
 - Basic geometry/reference validation and local browser draft persistence.
 - Light and dark themes.
 
-**This is a model-authoring preview.** It does not perform structural analysis, member design, geotechnical design, reinforcement detailing, or construction-document generation. Geometry findings are not engineering checks. Do not use it for design decisions or construction. The local draft is stored only in the current browser and device; it is not cloud backed up.
+**This is a model-authoring preview.** Five-storey support covers repeated 2D floor plans with columns and beams only. It does not model vertical column segments, slabs, walls, stairs, foundations, or roof systems, and does not perform structural analysis, member design, geotechnical design, reinforcement detailing, or construction-document generation. Geometry findings are not engineering checks. Do not use it for design decisions or construction. The local draft is stored only in the current browser and device; it is not cloud backed up.
 
 The analysis, design, and drawing areas remain disabled until the corresponding engineering verification and traceability gates are implemented. A design-basis option records user intent only; it does not indicate code compliance.
 
