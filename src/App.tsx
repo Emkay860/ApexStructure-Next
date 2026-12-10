@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Activity, AlertTriangle, Boxes, Check, ChevronDown, CircleHelp, ClipboardCheck, Columns3, FileText, Grid2X2, HardHat, Layers3, Moon, Plus, Save, Settings2, Sun, Trash2, Upload, Waypoints } from "lucide-react";
-import { createBlankProject, loadProject, STORAGE_KEY, type ProjectModel, type StructuralMember } from "./core/model";
+import { createBlankProject, loadProject, MAX_STOREYS, STORAGE_KEY, type ProjectModel, type StructuralMember } from "./core/model";
 import { validateModel } from "./core/validate-model";
+import { CONCRETE_DESIGN_METHODS } from "./core/design-basis";
 
 type Section = "model" | "analysis" | "design" | "drawings";
 type Placement = "select" | "column" | "beam";
@@ -24,9 +25,16 @@ export default function App() {
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
   const [mode, setMode] = useState<"beginner" | "expert">("beginner");
   const [theme, setTheme] = useState<"light" | "dark">("light");
+  const [activeLevelId, setActiveLevelId] = useState("ground");
   const [saveState, setSaveState] = useState("Saved on this device");
   const findings = useMemo(() => validateModel(project), [project]);
+  const activeLevel = project.levels.find((level) => level.id === activeLevelId) ?? project.levels[0];
+  const activeMembers = project.members.filter((member) => member.levelId === activeLevel?.id);
   const selectedMember = project.members.find((member) => member.id === selectedMemberId) ?? null;
+
+  useEffect(() => {
+    if (project.levels.length > 0 && !project.levels.some((level) => level.id === activeLevelId)) setActiveLevelId(project.levels[0].id);
+  }, [project.levels, activeLevelId]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -50,19 +58,48 @@ export default function App() {
     setProject((current) => ({ ...current, ...patch, updatedAt: new Date().toISOString() }));
   }
 
+  function updateDesignBasis(patch: Partial<ProjectModel["designBasis"]>) {
+    setProject((current) => ({
+      ...current,
+      designBasis: { ...current.designBasis, ...patch, revision: current.designBasis.revision + 1 },
+      updatedAt: new Date().toISOString(),
+    }));
+  }
+
   function createProject() {
     setProject(createBlankProject());
+    setActiveLevelId("ground");
     setSelectedMemberId(null);
     setPendingBeam(null);
     setPlacement("select");
     setSection("model");
   }
 
+  function addStorey(copyCurrentLayout = false) {
+    if (project.levels.length >= MAX_STOREYS) return;
+    const lastLevel = project.levels[project.levels.length - 1];
+    const index = project.levels.length;
+    const newLevel = {
+      id: newId(),
+      name: index === 1 ? "First floor" : index === 2 ? "Second floor" : index === 3 ? "Third floor" : "Fourth floor",
+      elevation: (lastLevel?.elevation ?? 0) + (lastLevel?.height ?? 3.3),
+      height: lastLevel?.height ?? 3.3,
+    };
+    const copiedMembers = copyCurrentLayout && activeLevel
+      ? activeMembers.map((member) => ({ ...member, id: newId(), levelId: newLevel.id }))
+      : [];
+    updateProject({ levels: [...project.levels, newLevel], members: [...project.members, ...copiedMembers] });
+    setActiveLevelId(newLevel.id);
+    setSelectedMemberId(null);
+    setPendingBeam(null);
+    setPlacement("select");
+  }
+
   function placeAt(point: GridPoint) {
     if (placement === "column") {
-      const existing = project.members.some((member) => member.kind === "column" && member.startX === point.x && member.startY === point.y && member.levelId === project.levels[0]?.id);
+      const existing = project.members.some((member) => member.kind === "column" && member.startX === point.x && member.startY === point.y && member.levelId === activeLevel?.id);
       if (existing) return;
-      const member: StructuralMember = { id: newId(), kind: "column", levelId: project.levels[0]?.id ?? "ground", startX: point.x, startY: point.y, endX: point.x, endY: point.y, section: "300 × 300 mm · concept" };
+      const member: StructuralMember = { id: newId(), kind: "column", levelId: activeLevel?.id ?? "ground", startX: point.x, startY: point.y, endX: point.x, endY: point.y, section: "300 × 300 mm · concept" };
       updateProject({ members: [...project.members, member] });
       setSelectedMemberId(member.id);
       setPlacement("select");
@@ -74,7 +111,7 @@ export default function App() {
       const horizontal = pendingBeam.y === point.y;
       const vertical = pendingBeam.x === point.x;
       if (!horizontal && !vertical) { setPendingBeam(point); return; }
-      const member: StructuralMember = { id: newId(), kind: "beam", levelId: project.levels[0]?.id ?? "ground", startX: pendingBeam.x, startY: pendingBeam.y, endX: point.x, endY: point.y, section: "300 × 450 mm · concept" };
+      const member: StructuralMember = { id: newId(), kind: "beam", levelId: activeLevel?.id ?? "ground", startX: pendingBeam.x, startY: pendingBeam.y, endX: point.x, endY: point.y, section: "300 × 450 mm · concept" };
       updateProject({ members: [...project.members, member] });
       setSelectedMemberId(member.id);
       setPendingBeam(null);
@@ -130,20 +167,38 @@ export default function App() {
                 <label className="field wide"><span>Project name</span><input value={project.name} onChange={(event) => updateProject({ name: event.target.value })} placeholder="e.g. Proposed two-storey residence" /></label>
                 <label className="field"><span>Location <em>Required for design basis</em></span><input value={project.location} onChange={(event) => updateProject({ location: event.target.value })} placeholder="City, state, Nigeria" /></label>
                 <label className="field"><span>Client <em>Optional</em></span><input value={project.client} onChange={(event) => updateProject({ client: event.target.value })} placeholder="Client or organisation" /></label>
-                <label className="field wide"><span>Design basis <em>Engineer confirmation required</em></span><select value={project.codeProfile} onChange={(event) => updateProject({ codeProfile: event.target.value })}><option>Not selected</option><option>BS 8110 · profile not yet verified</option><option>Eurocode 2 · National Annex to be confirmed</option><option>Other · specify in project record</option></select><small>Selection records intent only. No code calculations are implemented in this preview.</small></label>
+              </div>
+              <div className="basis-divider" />
+              <div className="basis-heading"><div><span className="section-kicker">DESIGN BASIS RECORD</span><h3>Standards and authority</h3></div><span className="draft-tag">Revision {project.designBasis.revision} · unverified</span></div>
+              <div className="form-grid">
+                <label className="field"><span>Country / jurisdiction</span><select value={project.designBasis.jurisdiction} onChange={(event) => updateDesignBasis({ jurisdiction: event.target.value as "NG" | "other" })}><option value="NG">Nigeria</option><option value="other">Other jurisdiction</option></select></label>
+                <label className="field"><span>State or territory <em>Required</em></span><input value={project.designBasis.stateOrTerritory} onChange={(event) => updateDesignBasis({ stateOrTerritory: event.target.value })} placeholder="e.g. Lagos State" /></label>
+                <label className="field wide"><span>Approving authority <em>Confirm for project location</em></span><input value={project.designBasis.approvingAuthority} onChange={(event) => updateDesignBasis({ approvingAuthority: event.target.value })} placeholder="State / local building control authority" /></label>
+                <label className="field"><span>Building regulation record</span><select value={project.designBasis.buildingRegulation} onChange={(event) => updateDesignBasis({ buildingRegulation: event.target.value as ProjectModel["designBasis"]["buildingRegulation"] })}><option value="nigeria-national-building-code-2006">Nigeria National Building Code · 2006</option><option value="other">Other / state-specific regulation</option><option value="unconfirmed">Not confirmed</option></select></label>
+                <label className="field"><span>State adoption confirmation</span><select value={project.designBasis.regulationAdoption} onChange={(event) => updateDesignBasis({ regulationAdoption: event.target.value as ProjectModel["designBasis"]["regulationAdoption"] })}><option value="unconfirmed">Unconfirmed</option><option value="confirmed-by-project-team">Confirmed by project team</option></select></label>
+                {project.designBasis.regulationAdoption === "confirmed-by-project-team" && <><label className="field"><span>Confirmed by</span><input value={project.designBasis.regulationConfirmedBy} onChange={(event) => updateDesignBasis({ regulationConfirmedBy: event.target.value })} placeholder="Project team reviewer" /></label><label className="field"><span>Confirmation source / note</span><input value={project.designBasis.regulationConfirmationNote} onChange={(event) => updateDesignBasis({ regulationConfirmationNote: event.target.value })} placeholder="Authority reference, correspondence, or decision note" /></label></>}
+                <label className="field"><span>Concrete design method</span><select value={project.designBasis.concreteMethodId} onChange={(event) => { const method = CONCRETE_DESIGN_METHODS.find((item) => item.id === event.target.value); updateDesignBasis({ concreteMethodId: event.target.value as ProjectModel["designBasis"]["concreteMethodId"], concreteMethodEditionOrAmendments: method?.id === "bs-8110-1-1997" ? "1997" : method?.id === "ncp-1-1973" ? "1973" : "" }); }} aria-describedby="concrete-method-note">{CONCRETE_DESIGN_METHODS.map((method) => <option value={method.id} key={method.id}>{method.label}</option>)}</select><small id="concrete-method-note">Records project intent. None of these calculation profiles is implemented or validated in this preview.</small></label>
+                <label className="field"><span>Edition / amendments</span><input value={project.designBasis.concreteMethodEditionOrAmendments} onChange={(event) => updateDesignBasis({ concreteMethodEditionOrAmendments: event.target.value })} placeholder="Enter exact edition and amendments" /></label>
+                {project.designBasis.concreteMethodId !== "unselected" && <div className="basis-caution field wide"><AlertTriangle size={15} /><p>{CONCRETE_DESIGN_METHODS.find((method) => method.id === project.designBasis.concreteMethodId)?.reference} This selection is not a compliance claim. Confirm accepted use with the project engineer and approving authority.</p></div>}
+                <label className="field"><span>Loading standard and edition</span><input value={project.designBasis.loadingStandard} onChange={(event) => updateDesignBasis({ loadingStandard: event.target.value })} placeholder="Dead, imposed, wind and other actions" /></label>
+                <label className="field"><span>Concrete material specification</span><input value={project.designBasis.concreteProductStandard} onChange={(event) => updateDesignBasis({ concreteProductStandard: event.target.value })} placeholder="Concrete specification and strength classes" /></label>
+                <label className="field"><span>Reinforcement product standard</span><input value={project.designBasis.reinforcementProductStandard} onChange={(event) => updateDesignBasis({ reinforcementProductStandard: event.target.value })} placeholder="Exact product specification / grade" /></label>
+                <label className="field wide"><span>Geotechnical / foundation basis</span><input value={project.designBasis.geotechnicalStandard} onChange={(event) => updateDesignBasis({ geotechnicalStandard: event.target.value })} placeholder="Site investigation report and applicable foundation standard" /></label>
+                <label className="field"><span>Design-basis reviewer</span><input value={project.designBasis.reviewerName} onChange={(event) => updateDesignBasis({ reviewerName: event.target.value })} placeholder="Engineer who confirmed the basis" /></label>
+                <label className="field"><span>Review date</span><input type="date" value={project.designBasis.reviewedOn} onChange={(event) => updateDesignBasis({ reviewedOn: event.target.value })} /></label>
               </div>
             </section>
 
             <div className="model-row">
               <section className="model-card card">
-                <div className="section-head model-head"><div><span className="section-kicker">02 / PHYSICAL MODEL</span><h2>Grid and members <span className="count-chip">{project.members.length} elements</span></h2></div><div className="level-select"><Layers3 size={15} /><select aria-label="Active storey"><option>{project.levels[0]?.name ?? "No storey"}</option></select></div></div>
-                <div className="model-toolbar"><div className="tool-group"><button className={`tool-button ${placement === "select" ? "tool-active" : ""}`} onClick={() => { setPlacement("select"); setPendingBeam(null); }}>Select</button><button className={`tool-button ${placement === "column" ? "tool-active" : ""}`} onClick={() => { setPlacement("column"); setPendingBeam(null); }}>+ Column</button><button className={`tool-button ${placement === "beam" ? "tool-active" : ""}`} onClick={() => { setPlacement("beam"); setPendingBeam(null); }}>+ Beam</button></div><span className="canvas-hint">{placement === "column" ? "Choose a grid intersection" : placement === "beam" ? pendingBeam ? "Choose the second point on this line" : "Choose a start point" : "Select an element or add members"}</span></div>
+                <div className="section-head model-head"><div><span className="section-kicker">02 / PHYSICAL MODEL</span><h2>Grid and members <span className="count-chip">{activeMembers.length} elements</span></h2></div><div className="level-select"><Layers3 size={15} /><select aria-label="Active storey" value={activeLevel?.id ?? ""} onChange={(event) => { setActiveLevelId(event.target.value); setSelectedMemberId(null); setPendingBeam(null); setPlacement("select"); }}>{project.levels.map((level) => <option key={level.id} value={level.id}>{level.name} · {level.elevation.toFixed(2)} m</option>)}</select><span className="count-chip">{project.levels.length}/{MAX_STOREYS}</span></div></div>
+                <div className="model-toolbar"><div className="tool-group"><button className={`tool-button ${placement === "select" ? "tool-active" : ""}`} onClick={() => { setPlacement("select"); setPendingBeam(null); }}>Select</button><button className={`tool-button ${placement === "column" ? "tool-active" : ""}`} onClick={() => { setPlacement("column"); setPendingBeam(null); }}>+ Column</button><button className={`tool-button ${placement === "beam" ? "tool-active" : ""}`} onClick={() => { setPlacement("beam"); setPendingBeam(null); }}>+ Beam</button><button className="tool-button" disabled={project.levels.length >= MAX_STOREYS} onClick={() => addStorey(false)}>+ Storey</button><button className="tool-button" disabled={project.levels.length >= MAX_STOREYS || activeMembers.length === 0} title="Add the next storey and copy this storey's columns and beams" onClick={() => addStorey(true)}>Copy to next</button></div><span className="canvas-hint">{placement === "column" ? "Choose a grid intersection" : placement === "beam" ? pendingBeam ? "Choose the second point on this line" : "Choose a start point" : `Editing ${activeLevel?.name ?? "storey"} · ${placement === "select" ? "select or add members" : ""}`}</span></div>
                 <div className="canvas-wrap"><svg viewBox="0 0 700 500" role="img" aria-label="Structural grid and member model">
                   <defs><pattern id="minorGrid" width="25" height="25" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="var(--canvas-dot)" /></pattern></defs><rect x="0" y="0" width="700" height="500" fill="url(#minorGrid)" />
                   {sortedX.map((axis) => { const x = pointXY(axis.id, sortedY[0]?.id ?? "").x; return <g key={axis.id}><line x1={x} y1="60" x2={x} y2="440" className="axis-line" /><text x={x} y="38" textAnchor="middle" className="axis-label">{axis.label}</text><text x={x} y="465" textAnchor="middle" className="axis-distance">{axis.coordinate.toFixed(2)} m</text></g>; })}
                   {sortedY.map((axis) => { const y = pointXY(sortedX[0]?.id ?? "", axis.id).y; return <g key={axis.id}><line x1="78" y1={y} x2="622" y2={y} className="axis-line" /><text x="55" y={y + 4} textAnchor="middle" className="axis-label">{axis.label}</text><text x="652" y={y + 4} textAnchor="middle" className="axis-distance">{axis.coordinate.toFixed(2)} m</text></g>; })}
-                  {project.members.filter((member) => member.kind === "beam").map((member) => { const p1 = pointXY(member.startX, member.startY); const p2 = pointXY(member.endX, member.endY); return <line key={member.id} x1={p1.x} y1={p1.y} x2={p2.x} y2={p2.y} className={`member-beam ${selectedMemberId === member.id ? "selected-member" : ""}`} onClick={() => placement === "select" && setSelectedMemberId(member.id)} />; })}
-                  {project.members.filter((member) => member.kind === "column").map((member) => { const p = pointXY(member.startX, member.startY); return <g key={member.id} className="member-column" onClick={() => placement === "select" && setSelectedMemberId(member.id)}><rect x={p.x - 8} y={p.y - 8} width="16" height="16" rx="3" className={selectedMemberId === member.id ? "selected-member" : ""} /><title>{`Column ${pointLabel(member.startX, member.startY)}`}</title></g>; })}
+                  {activeMembers.filter((member) => member.kind === "beam").map((member) => { const p1 = pointXY(member.startX, member.startY); const p2 = pointXY(member.endX, member.endY); return <line key={member.id} x1={p1.x} y1={p1.y} x2={p2.x} y2={p2.y} className={`member-beam ${selectedMemberId === member.id ? "selected-member" : ""}`} onClick={() => placement === "select" && setSelectedMemberId(member.id)} />; })}
+                  {activeMembers.filter((member) => member.kind === "column").map((member) => { const p = pointXY(member.startX, member.startY); return <g key={member.id} className="member-column" onClick={() => placement === "select" && setSelectedMemberId(member.id)}><rect x={p.x - 8} y={p.y - 8} width="16" height="16" rx="3" className={selectedMemberId === member.id ? "selected-member" : ""} /><title>{`Column ${pointLabel(member.startX, member.startY)}`}</title></g>; })}
                   {sortedX.flatMap((x) => sortedY.map((y) => { const p = pointXY(x.id, y.id); const isPending = pendingBeam?.x === x.id && pendingBeam?.y === y.id; return <g key={`${x.id}-${y.id}`} role="button" tabIndex={0} aria-label={`Grid intersection ${x.label}${y.label}`} onClick={() => placeAt({ x: x.id, y: y.id })} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); placeAt({ x: x.id, y: y.id }); } }} className={`grid-node ${placement !== "select" ? "node-clickable" : ""}`}><circle cx={p.x} cy={p.y} r={isPending ? 12 : 6} className={isPending ? "node-pending" : "node-hit"} /><circle cx={p.x} cy={p.y} r="18" className="node-focus-ring" /></g>; }))}
                 </svg></div>
                 <div className="canvas-footer"><span><i className="legend-column" /> Column</span><span><i className="legend-beam" /> Beam</span><span className="dimension-note"><Waypoints size={13} /> Grid dimensions shown in metres</span><button onClick={createProject} className="text-button">Clear model</button></div>
@@ -156,7 +211,7 @@ export default function App() {
               </aside>
             </div>
 
-            <section className="member-table card"><div className="section-head"><div><span className="section-kicker">MODEL INVENTORY</span><h2>Structural elements</h2></div><span className="count-chip">{project.members.length}</span></div>{project.members.length === 0 ? <div className="empty-state"><div className="empty-icon"><Grid2X2 size={20} /></div><strong>Your model is empty</strong><span>Choose “+ Column” or “+ Beam”, then place members on grid intersections.</span></div> : <div className="table-scroll"><table><thead><tr><th>Element</th><th>Grid / span</th><th>Level</th><th>Section label</th><th /></tr></thead><tbody>{project.members.map((member, index) => <tr key={member.id} className={selectedMemberId === member.id ? "row-selected" : ""} onClick={() => setSelectedMemberId(member.id)}><td><span className={`table-kind ${member.kind}`} /><strong>{member.kind === "column" ? "Column" : "Beam"} {String(index + 1).padStart(2, "0")}</strong></td><td className="mono">{member.kind === "column" ? pointLabel(member.startX, member.startY) : `${pointLabel(member.startX, member.startY)} — ${pointLabel(member.endX, member.endY)}`}</td><td>{project.levels.find((level) => level.id === member.levelId)?.name ?? "Unknown level"}</td><td>{member.section}</td><td><button className="row-delete" aria-label={`Remove ${member.kind} ${index + 1}`} onClick={(event) => { event.stopPropagation(); updateProject({ members: project.members.filter((item) => item.id !== member.id) }); if (selectedMemberId === member.id) setSelectedMemberId(null); }}><Trash2 size={14} /></button></td></tr>)}</tbody></table></div>}</section>
+            <section className="member-table card"><div className="section-head"><div><span className="section-kicker">MODEL INVENTORY · {activeLevel?.name.toUpperCase()}</span><h2>Structural elements</h2></div><span className="count-chip">{activeMembers.length}</span></div>{activeMembers.length === 0 ? <div className="empty-state"><div className="empty-icon"><Grid2X2 size={20} /></div><strong>This storey has no members yet</strong><span>Choose “+ Column” or “+ Beam”, then place members on grid intersections.</span></div> : <div className="table-scroll"><table><thead><tr><th>Element</th><th>Grid / span</th><th>Level</th><th>Section label</th><th /></tr></thead><tbody>{activeMembers.map((member) => <tr key={member.id} className={selectedMemberId === member.id ? "row-selected" : ""} onClick={() => setSelectedMemberId(member.id)}><td><span className={`table-kind ${member.kind}`} /><strong>{member.kind === "column" ? "Column" : "Beam"} {member.id.slice(0, 6).toUpperCase()}</strong></td><td className="mono">{member.kind === "column" ? pointLabel(member.startX, member.startY) : `${pointLabel(member.startX, member.startY)} — ${pointLabel(member.endX, member.endY)}`}</td><td>{activeLevel?.name ?? "Unknown level"}</td><td>{member.section}</td><td><button className="row-delete" aria-label={`Remove ${member.kind} ${member.id.slice(0, 6)}`} onClick={(event) => { event.stopPropagation(); updateProject({ members: project.members.filter((item) => item.id !== member.id) }); if (selectedMemberId === member.id) setSelectedMemberId(null); }}><Trash2 size={14} /></button></td></tr>)}</tbody></table></div>}</section>
           </>}
 
           <footer className="app-footer"><span>APEXSTRUCTURE NEXT <b>·</b> MODEL AUTHORING PREVIEW</span><span><span className="footer-dot" /> Calculation engine disabled pending validation</span></footer>
