@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Activity, AlertTriangle, Boxes, Check, ChevronDown, CircleHelp, ClipboardCheck, Columns3, FileText, Grid2X2, HardHat, Layers3, Moon, Plus, Save, Settings2, Sun, Trash2, Upload, Waypoints } from "lucide-react";
 import { createBlankProject, loadProject, STORAGE_KEY, type ProjectModel, type StructuralMember } from "./core/model";
 import { validateModel } from "./core/validate-model";
+import { CONCRETE_DESIGN_METHODS } from "./core/design-basis";
 
 type Section = "model" | "analysis" | "design" | "drawings";
 type Placement = "select" | "column" | "beam";
@@ -48,6 +49,14 @@ export default function App() {
 
   function updateProject(patch: Partial<ProjectModel>) {
     setProject((current) => ({ ...current, ...patch, updatedAt: new Date().toISOString() }));
+  }
+
+  function updateDesignBasis(patch: Partial<ProjectModel["designBasis"]>) {
+    setProject((current) => ({
+      ...current,
+      designBasis: { ...current.designBasis, ...patch, revision: current.designBasis.revision + 1 },
+      updatedAt: new Date().toISOString(),
+    }));
   }
 
   function createProject() {
@@ -130,7 +139,25 @@ export default function App() {
                 <label className="field wide"><span>Project name</span><input value={project.name} onChange={(event) => updateProject({ name: event.target.value })} placeholder="e.g. Proposed two-storey residence" /></label>
                 <label className="field"><span>Location <em>Required for design basis</em></span><input value={project.location} onChange={(event) => updateProject({ location: event.target.value })} placeholder="City, state, Nigeria" /></label>
                 <label className="field"><span>Client <em>Optional</em></span><input value={project.client} onChange={(event) => updateProject({ client: event.target.value })} placeholder="Client or organisation" /></label>
-                <label className="field wide"><span>Design basis <em>Engineer confirmation required</em></span><select value={project.codeProfile} onChange={(event) => updateProject({ codeProfile: event.target.value })}><option>Not selected</option><option>BS 8110 · profile not yet verified</option><option>Eurocode 2 · National Annex to be confirmed</option><option>Other · specify in project record</option></select><small>Selection records intent only. No code calculations are implemented in this preview.</small></label>
+              </div>
+              <div className="basis-divider" />
+              <div className="basis-heading"><div><span className="section-kicker">DESIGN BASIS RECORD</span><h3>Standards and authority</h3></div><span className="draft-tag">Revision {project.designBasis.revision} · unverified</span></div>
+              <div className="form-grid">
+                <label className="field"><span>Country / jurisdiction</span><select value={project.designBasis.jurisdiction} onChange={(event) => updateDesignBasis({ jurisdiction: event.target.value as "NG" | "other" })}><option value="NG">Nigeria</option><option value="other">Other jurisdiction</option></select></label>
+                <label className="field"><span>State or territory <em>Required</em></span><input value={project.designBasis.stateOrTerritory} onChange={(event) => updateDesignBasis({ stateOrTerritory: event.target.value })} placeholder="e.g. Lagos State" /></label>
+                <label className="field wide"><span>Approving authority <em>Confirm for project location</em></span><input value={project.designBasis.approvingAuthority} onChange={(event) => updateDesignBasis({ approvingAuthority: event.target.value })} placeholder="State / local building control authority" /></label>
+                <label className="field"><span>Building regulation record</span><select value={project.designBasis.buildingRegulation} onChange={(event) => updateDesignBasis({ buildingRegulation: event.target.value as ProjectModel["designBasis"]["buildingRegulation"] })}><option value="nigeria-national-building-code-2006">Nigeria National Building Code · 2006</option><option value="other">Other / state-specific regulation</option><option value="unconfirmed">Not confirmed</option></select></label>
+                <label className="field"><span>State adoption confirmation</span><select value={project.designBasis.regulationAdoption} onChange={(event) => updateDesignBasis({ regulationAdoption: event.target.value as ProjectModel["designBasis"]["regulationAdoption"] })}><option value="unconfirmed">Unconfirmed</option><option value="confirmed-by-project-team">Confirmed by project team</option></select></label>
+                {project.designBasis.regulationAdoption === "confirmed-by-project-team" && <><label className="field"><span>Confirmed by</span><input value={project.designBasis.regulationConfirmedBy} onChange={(event) => updateDesignBasis({ regulationConfirmedBy: event.target.value })} placeholder="Project team reviewer" /></label><label className="field"><span>Confirmation source / note</span><input value={project.designBasis.regulationConfirmationNote} onChange={(event) => updateDesignBasis({ regulationConfirmationNote: event.target.value })} placeholder="Authority reference, correspondence, or decision note" /></label></>}
+                <label className="field"><span>Concrete design method</span><select value={project.designBasis.concreteMethodId} onChange={(event) => { const method = CONCRETE_DESIGN_METHODS.find((item) => item.id === event.target.value); updateDesignBasis({ concreteMethodId: event.target.value as ProjectModel["designBasis"]["concreteMethodId"], concreteMethodEditionOrAmendments: method?.id === "bs-8110-1-1997" ? "1997" : method?.id === "ncp-1-1973" ? "1973" : "" }); }} aria-describedby="concrete-method-note">{CONCRETE_DESIGN_METHODS.map((method) => <option value={method.id} key={method.id}>{method.label}</option>)}</select><small id="concrete-method-note">Records project intent. None of these calculation profiles is implemented or validated in this preview.</small></label>
+                <label className="field"><span>Edition / amendments</span><input value={project.designBasis.concreteMethodEditionOrAmendments} onChange={(event) => updateDesignBasis({ concreteMethodEditionOrAmendments: event.target.value })} placeholder="Enter exact edition and amendments" /></label>
+                {project.designBasis.concreteMethodId !== "unselected" && <div className="basis-caution field wide"><AlertTriangle size={15} /><p>{CONCRETE_DESIGN_METHODS.find((method) => method.id === project.designBasis.concreteMethodId)?.reference} This selection is not a compliance claim. Confirm accepted use with the project engineer and approving authority.</p></div>}
+                <label className="field"><span>Loading standard and edition</span><input value={project.designBasis.loadingStandard} onChange={(event) => updateDesignBasis({ loadingStandard: event.target.value })} placeholder="Dead, imposed, wind and other actions" /></label>
+                <label className="field"><span>Concrete material specification</span><input value={project.designBasis.concreteProductStandard} onChange={(event) => updateDesignBasis({ concreteProductStandard: event.target.value })} placeholder="Concrete specification and strength classes" /></label>
+                <label className="field"><span>Reinforcement product standard</span><input value={project.designBasis.reinforcementProductStandard} onChange={(event) => updateDesignBasis({ reinforcementProductStandard: event.target.value })} placeholder="Exact product specification / grade" /></label>
+                <label className="field wide"><span>Geotechnical / foundation basis</span><input value={project.designBasis.geotechnicalStandard} onChange={(event) => updateDesignBasis({ geotechnicalStandard: event.target.value })} placeholder="Site investigation report and applicable foundation standard" /></label>
+                <label className="field"><span>Design-basis reviewer</span><input value={project.designBasis.reviewerName} onChange={(event) => updateDesignBasis({ reviewerName: event.target.value })} placeholder="Engineer who confirmed the basis" /></label>
+                <label className="field"><span>Review date</span><input type="date" value={project.designBasis.reviewedOn} onChange={(event) => updateDesignBasis({ reviewedOn: event.target.value })} /></label>
               </div>
             </section>
 

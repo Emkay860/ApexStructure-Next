@@ -1,3 +1,5 @@
+import { createUnconfirmedNigeriaBasis, migrateLegacyCodeProfile, type DesignBasisRecord } from "./design-basis";
+
 export type MemberKind = "column" | "beam" | "slab";
 
 export interface GridAxis {
@@ -18,12 +20,12 @@ export interface StructuralMember {
 }
 
 export interface ProjectModel {
-  schemaVersion: 1;
+  schemaVersion: 2;
   id: string;
   name: string;
   location: string;
   client: string;
-  codeProfile: string;
+  designBasis: DesignBasisRecord;
   levels: { id: string; name: string; elevation: number; height: number }[];
   xAxes: GridAxis[];
   yAxes: GridAxis[];
@@ -31,16 +33,17 @@ export interface ProjectModel {
   updatedAt: string;
 }
 
-export const STORAGE_KEY = "apexstructure-next-draft-v1";
+export const STORAGE_KEY = "apexstructure-next-draft-v2";
+const LEGACY_STORAGE_KEY = "apexstructure-next-draft-v1";
 
 export function createBlankProject(): ProjectModel {
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     id: crypto.randomUUID(),
     name: "Untitled concrete frame",
     location: "",
     client: "",
-    codeProfile: "Not selected",
+    designBasis: createUnconfirmedNigeriaBasis(),
     levels: [{ id: "ground", name: "Ground floor", elevation: 0, height: 3.3 }],
     xAxes: [
       { id: "x-a", label: "A", coordinate: 0 },
@@ -81,9 +84,24 @@ export function createTrainingFrame(): ProjectModel {
 export function loadProject(): ProjectModel {
   try {
     const stored = localStorage.getItem(STORAGE_KEY);
-    if (!stored) return createTrainingFrame();
-    const candidate = JSON.parse(stored) as ProjectModel;
-    if (candidate.schemaVersion === 1 && Array.isArray(candidate.members) && Array.isArray(candidate.levels)) return candidate;
+    if (stored) {
+      const candidate = JSON.parse(stored) as ProjectModel;
+      if (candidate.schemaVersion === 2 && candidate.designBasis && Array.isArray(candidate.members) && Array.isArray(candidate.levels)) return candidate;
+    }
+    const legacy = localStorage.getItem(LEGACY_STORAGE_KEY);
+    if (legacy) {
+      const oldProject = JSON.parse(legacy) as ProjectModel & { codeProfile?: string };
+      if (Array.isArray(oldProject.members) && Array.isArray(oldProject.levels)) {
+        const migrated: ProjectModel = {
+          ...oldProject,
+          schemaVersion: 2,
+          designBasis: migrateLegacyCodeProfile(oldProject.codeProfile),
+          updatedAt: new Date().toISOString(),
+        };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(migrated));
+        return migrated;
+      }
+    }
   } catch {
     // A corrupt browser draft should not prevent starting a new project.
   }

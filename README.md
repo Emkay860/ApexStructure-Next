@@ -7,7 +7,7 @@ A new structural-engineering workbench started from the [production-readiness ro
 This first preview provides:
 
 - A responsive project workspace with Guided and Expert modes.
-- Project metadata and an explicit, unverified design-basis selection.
+- Project metadata and a structured, unverified design-basis record for regulatory, concrete, loading, product, and geotechnical references.
 - A 2D grid editor with column and beam placement, element selection, section-label editing, and removal.
 - Basic geometry/reference validation and local browser draft persistence.
 - Light and dark themes.
@@ -15,6 +15,8 @@ This first preview provides:
 **This is a model-authoring preview.** It does not perform structural analysis, member design, geotechnical design, reinforcement detailing, or construction-document generation. Geometry findings are not engineering checks. Do not use it for design decisions or construction. The local draft is stored only in the current browser and device; it is not cloud backed up.
 
 The analysis, design, and drawing areas remain disabled until the corresponding engineering verification and traceability gates are implemented. A design-basis option records user intent only; it does not indicate code compliance.
+
+The first standards registry is documented in [docs/design-basis.md](docs/design-basis.md). It distinguishes the Nigerian National Building Code and state adoption from the concrete design method. BS 8110-1:1997 and NCP 1:1973 can be recorded as references only; neither calculation profile is implemented by this preview.
 
 ## Run locally
 
